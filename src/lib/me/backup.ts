@@ -137,7 +137,7 @@ async function buildPaymentsCsv(db: Db, workspaceId: string): Promise<string> {
     .orderBy(asc(s.agendaItems.dueDate), asc(s.agendaItems.createdAt));
   const kind = { payable: 'pago', receivable: 'cobro' } as const;
   const status = { pending: 'pendiente', done: 'hecho', cancelled: 'cancelado' } as const;
-  const recurrence = { none: 'no', monthly: 'mensual', biweekly: 'quincenal', semiannual: 'semestral', annual: 'anual' } as const;
+  const recurrence = { none: 'no', weekly: 'semanal', monthly: 'mensual', biweekly: 'quincenal', semiannual: 'semestral', annual: 'anual' } as const;
   return csv(
     ['vence', 'tipo', 'descripcion', 'monto', 'moneda', 'estado', 'repeticion', 'hecho_el', 'hecho_por', 'tarjeta'],
     rows.map((r) => [r.dueDate, kind[r.kind], r.description, decimal(r.amount, r.currency), r.currency, status[r.status], recurrence[r.recurrence], r.doneAt ? r.doneAt.toISOString().slice(0, 10) : null, r.doneBy, r.last4]),

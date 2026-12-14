@@ -590,7 +590,7 @@ export const agendaItems = sqliteTable(
     currency: text('currency').notNull(),
     /** Fecha de vencimiento YYYY-MM-DD. */
     dueDate: text('due_date').notNull(),
-    recurrence: text('recurrence', { enum: ['none', 'monthly', 'biweekly', 'semiannual', 'annual'] }).notNull().default('none'),
+    recurrence: text('recurrence', { enum: ['none', 'weekly', 'monthly', 'biweekly', 'semiannual', 'annual'] }).notNull().default('none'),
     status: text('status', { enum: ['pending', 'done', 'cancelled'] }).notNull().default('pending'),
     doneAt: integer('done_at', { mode: 'timestamp_ms' }),
     doneByUserId: text('done_by_user_id').references(() => user.id, { onDelete: 'set null' }),

@@ -17,6 +17,10 @@ describe('nextDueDate', () => {
     expect(nextDueDate('2026-02-28', 'monthly', 31)).toBe('2026-03-31');
     expect(nextDueDate('2028-01-31', 'monthly', 31)).toBe('2028-02-29');
   });
+  it('semanal suma 7 días, también entre meses y años', () => {
+    expect(nextDueDate('2026-12-28', 'weekly', 28)).toBe('2027-01-04');
+    expect(nextDueDate('2028-02-26', 'weekly', 26)).toBe('2028-03-04');
+  });
   it('quincenal suma 15 días', () => {
     expect(nextDueDate('2026-02-20', 'biweekly', 20)).toBe('2026-03-07');
   });
@@ -215,7 +219,7 @@ describe('validateItem', () => {
     expect(codes({ ...ok, description: '  ' })).toContainEqual({ field: 'description', code: 'required' });
     expect(codes({ ...ok, amount: '0' })).toContainEqual({ field: 'amount', code: 'positive' });
     expect(codes({ ...ok, dueDate: '2026-02-30' })).toContainEqual({ field: 'dueDate', code: 'invalid' });
-    expect(codes({ ...ok, recurrence: 'weekly' })).toContainEqual({ field: 'recurrence', code: 'invalid' });
+    expect(codes({ ...ok, recurrence: 'daily' })).toContainEqual({ field: 'recurrence', code: 'invalid' });
     expect(codes({ ...ok, kind: 'gasto' })).toContainEqual({ field: 'kind', code: 'invalid' });
     expect(codes({ ...ok, description: 'x'.repeat(121) })).toContainEqual({ field: 'description', code: 'too_long' });
   });
