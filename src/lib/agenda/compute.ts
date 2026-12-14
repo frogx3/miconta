@@ -1,7 +1,7 @@
 import { addDays, cutoffInMonth } from '../spending/statement';
 import { monthOf, shiftMonth } from '../spending/analysis';
 
-export type Recurrence = 'none' | 'monthly' | 'biweekly';
+export type Recurrence = 'none' | 'monthly' | 'biweekly' | 'semiannual' | 'annual';
 
 export interface Entry {
   key: string;
@@ -19,7 +19,8 @@ export interface Entry {
 /** Siguiente fecha de una serie. `anchorDay` es el día del primer registro (31 → 28 → 31 no se encoge). */
 export function nextDueDate(dueDate: string, recurrence: Exclude<Recurrence, 'none'>, anchorDay: number): string {
   if (recurrence === 'biweekly') return addDays(dueDate, 15);
-  return cutoffInMonth(anchorDay, shiftMonth(monthOf(dueDate), 1));
+  const months = recurrence === 'annual' ? 12 : recurrence === 'semiannual' ? 6 : 1;
+  return cutoffInMonth(anchorDay, shiftMonth(monthOf(dueDate), months));
 }
 
 export interface SeriesItem {
