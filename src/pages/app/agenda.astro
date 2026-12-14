@@ -51,7 +51,8 @@ const compact = (minor: number, cur: string) => new Intl.NumberFormat(locale, { 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 // Lista: lo del mes y, en el mes actual, los pendientes atrasados de meses anteriores. Cada uno en su fecha real.
-const isOverdue = (e: Entry) => e.status === 'pending' && !e.projected && e.dueDate < today;
+// Una repetición proyectada cuya fecha ya pasó también está atrasada (se podrá marcar al marcar la anterior).
+const isOverdue = (e: Entry) => e.status === 'pending' && e.dueDate < today;
 const listed = entries
   .filter((e) => monthOf(e.dueDate) === month || (month === current && isOverdue(e)))
   .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.description.localeCompare(b.description));
