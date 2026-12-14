@@ -199,6 +199,7 @@ const title = t(locale, 'agenda.title', { month: monthName(month) });
     <section class="card">
       <div class="page-head">
         <h2>{t(locale, 'agenda.list.title')}</h2>
+        {month === current && <a class="btn btn-ghost btn-small" href="/app/agenda/simulador">{t(locale, 'agenda.simulate')}</a>}
         <button type="button" class="btn btn-ghost btn-small" id="agenda-show-all" hidden>{t(locale, 'agenda.list.all')}</button>
       </div>
       {
