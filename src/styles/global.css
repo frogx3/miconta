@@ -3460,13 +3460,42 @@ form + .row-actions {
   gap: 0.25rem 1rem;
 }
 
+/* Junto a la cantidad: la columna derecha es «cuánto» y «ya quedó», la cantidad manda y el botón la acompaña. */
+.agenda-row-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  flex: none;
+  margin-left: auto;
+}
+/* La descripción larga se parte en renglones; la columna de la cantidad no baja. */
+.agenda-row-main:has(> .agenda-row-end) { flex-wrap: nowrap; align-items: flex-start; }
+.agenda-row-main:has(> .agenda-row-end) > strong { min-width: 0; overflow-wrap: anywhere; }
+
 .agenda-done {
+  --done-tint: var(--accent);
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  width: auto;
-  min-height: 44px;
+  gap: 0.25rem;
+  min-height: 1.875rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--done-tint) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--done-tint) 12%, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.agenda-done.is-receivable { --done-tint: var(--good); }
+.agenda-done:hover:not([disabled]) { background: color-mix(in srgb, var(--done-tint) 24%, var(--surface)); }
+.agenda-done[disabled] { opacity: 0.6; cursor: progress; }
+/* Área táctil de 44 px aunque el botón se vea chico. */
+.agenda-done::after { content: ''; position: absolute; inset: -7px -2px; }
 
 .agenda-row .link-button,
 .agenda-balance-form .link-button,

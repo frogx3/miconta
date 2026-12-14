@@ -237,10 +237,18 @@ const title = t(locale, 'agenda.title', { month: monthName(month) });
               <li class:list={['agenda-row', `is-${e.status}`, isOverdue(e) && 'is-overdue']} data-date={e.dueDate}>
                 <div class="agenda-row-main">
                   <strong>{e.description}</strong>
-                  <span class:list={['agenda-amount', e.kind === 'receivable' ? 'is-receivable' : 'is-payable']}>
-                    {e.kind === 'receivable' ? '+' : '−'}
-                    {money(e.amountMinor, e.currency)}
-                  </span>
+                  <div class="agenda-row-end">
+                    <span class:list={['agenda-amount', e.kind === 'receivable' ? 'is-receivable' : 'is-payable']}>
+                      {e.kind === 'receivable' ? '+' : '−'}
+                      {money(e.amountMinor, e.currency)}
+                    </span>
+                    {canWrite && e.status === 'pending' && !e.projected && (
+                      <button type="button" class:list={['agenda-done', e.kind === 'receivable' ? 'is-receivable' : 'is-payable']} data-action data-method="POST" data-url={doneRequest(e, suggestions)!.url} data-body={JSON.stringify(doneRequest(e, suggestions)!.body)}>
+                        <Icon name="check" size={14} />
+                        {t(locale, e.kind === 'payable' ? 'agenda.action.paid' : 'agenda.action.received')}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div class="agenda-row-meta">
                   <span>{formatDate(e.dueDate, locale)}</span>
@@ -256,10 +264,6 @@ const title = t(locale, 'agenda.title', { month: monthName(month) });
                 </div>
                 {canWrite && e.status === 'pending' && !e.projected && (
                   <div class="row-actions">
-                    <button type="button" class="btn btn-ghost btn-small agenda-done" data-action data-method="POST" data-url={doneRequest(e, suggestions)!.url} data-body={JSON.stringify(doneRequest(e, suggestions)!.body)}>
-                      <Icon name="check" size={16} />
-                      {t(locale, e.kind === 'payable' ? 'agenda.action.paid' : 'agenda.action.received')}
-                    </button>
                     <button type="button" class="link-button" data-action data-method={cardBody ? 'POST' : 'DELETE'} data-url={cardBody ? '/api/agenda/card-payments' : `/api/agenda/items/${e.key}`} data-body={JSON.stringify(cardBody ? { ...cardBody, action: 'cancel' } : {})}>
                       {t(locale, 'agenda.action.cancel')}
                     </button>
