@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
-import { agendaItems, agendaNotifications, importBatches, pushSubscriptions, user, workspaceMembers } from '../../db/schema';
+import { agendaItems, agendaNotifications, importBatches, pushSubscriptions, statementCutoffs, user, workspaceMembers } from '../../db/schema';
 import type { AccountWithCards } from '../accounts/repo';
 import type { Db } from '../auth/hooks';
 import { DEFAULT_TIME_ZONE, formatDate, isTimeZone, todayISO } from '../date-format';
@@ -17,8 +17,8 @@ import { sendReminder } from './kapso';
 import { anchorDays, idsWithChild } from './repo';
 import { signItemToken, type WhatsappConfig } from './whatsapp';
 
-/** Pago a 7 o 2 días o el mismo día; `overdue` = resumen diario de vencidos; `cutoff` = cargar el CSV tras el corte. */
-type Offset = '7d' | '2d' | '0d' | 'overdue' | 'cutoff';
+/** Pago a 7 o 2 días o el mismo día; `overdue` = resumen diario de vencidos; `cutoff`/`statement` = cargar el estado de cuenta tras el corte. */
+type Offset = '7d' | '2d' | '0d' | 'overdue' | 'cutoff' | 'statement';
 
 /** Hora local a la que salen los avisos. El cron corre cada hora y a cada persona le toca cuando en su zona son las 9. */
 export const SEND_HOUR = 9;
@@ -77,27 +77,46 @@ async function targetsFor(db: Db, workspaceId: string, today: string): Promise<T
   });
 }
 
+/** Días tras el corte en que se insiste si su estado de cuenta sigue sin cargarse (el día 1 sale el aviso de corte cerrado). */
+export const STATEMENT_REMINDER_DAYS = [3, 7, 14];
+
 /**
- * Cuentas con tarjeta de crédito cuyo corte (según el día de corte de la tarjeta) fue ayer y que aún no tienen un CSV
- * cargado hasta esa fecha: el estado de cuenta ya está disponible para descargarlo.
+ * Aviso del estado de cuenta del último corte, si falta: `cutoff` el día siguiente y `statement` a los 3, 7 y 14 días.
+ * Cuenta como cargado si hay un corte guardado del mismo mes (CSV o PDF; los bancos mueven el día: 4-sep, 2-oct) o una
+ * carga que llega hasta ese día.
  */
+export function statementReminder(cutoffDay: number, today: string, lastCutoff: string | null, lastLoad: string | null): { cutoff: string; days: number; offset: 'cutoff' | 'statement' } | null {
+  const cutoff = lastCutoffDate(cutoffDay, addDays(today, -1));
+  if ((lastCutoff && lastCutoff.slice(0, 7) >= cutoff.slice(0, 7)) || (lastLoad && lastLoad >= cutoff)) return null;
+  const days = Math.round((Date.parse(today) - Date.parse(cutoff)) / 86_400_000);
+  if (days === 1) return { cutoff, days, offset: 'cutoff' };
+  return STATEMENT_REMINDER_DAYS.includes(days) ? { cutoff, days, offset: 'statement' } : null;
+}
+
+/** Cuentas con tarjeta de crédito cuyo último estado de cuenta ya salió y aún no se carga. */
 async function cutoffTargets(db: Db, workspaceId: string, today: string, accounts: AccountWithCards[]): Promise<Target[]> {
-  const yesterday = addDays(today, -1);
-  const due = accounts.flatMap((account) => {
-    const cutoffs = new Set(account.cards.filter((c) => c.kind === 'credit' && !c.archivedAt && c.cutoffDay).map((c) => lastCutoffDate(c.cutoffDay!, yesterday)));
-    return cutoffs.has(yesterday) ? [account] : [];
+  // La tarjeta primaria da el día de corte, como en la agenda.
+  const withCutoff = accounts.flatMap((account) => {
+    const primary = account.cards.find((c) => c.kind === 'credit' && !c.archivedAt && c.cutoffDay);
+    return primary ? [{ account, cutoffDay: primary.cutoffDay! }] : [];
   });
-  if (due.length === 0) return [];
-  // Hasta qué día cubre la última carga de cada cuenta (su fecha de corte o, si no la capturó, el día de la carga).
-  const loaded = await db
-    .select({ accountId: importBatches.accountId, upTo: sql<string>`max(coalesce(${importBatches.cutoffDate}, date(${importBatches.createdAt} / 1000, 'unixepoch')))` })
-    .from(importBatches)
-    .where(and(eq(importBatches.workspaceId, workspaceId), inArray(importBatches.accountId, due.map((a) => a.id)), eq(importBatches.status, 'applied'), eq(importBatches.source, 'csv')))
-    .groupBy(importBatches.accountId);
-  const upTo = new Map(loaded.map((row) => [row.accountId, row.upTo]));
-  return due
-    .filter((account) => !(upTo.get(account.id) && upTo.get(account.id)! >= yesterday))
-    .map((account) => ({ itemKey: `cutoff:${account.id}:${yesterday}`, description: account.name, amountMinor: 0, currency: '', dueDate: yesterday, offset: 'cutoff' as const }));
+  if (withCutoff.length === 0) return [];
+  const ids = withCutoff.map(({ account }) => account.id);
+  const [cuts, loads] = await Promise.all([
+    db.select({ accountId: statementCutoffs.accountId, last: sql<string>`max(${statementCutoffs.cutoffDate})` }).from(statementCutoffs).where(and(eq(statementCutoffs.workspaceId, workspaceId), inArray(statementCutoffs.accountId, ids))).groupBy(statementCutoffs.accountId),
+    // Hasta qué día cubre la última carga (su fecha de corte o, si no la capturó, el día de la carga).
+    db
+      .select({ accountId: importBatches.accountId, upTo: sql<string>`max(coalesce(${importBatches.cutoffDate}, date(${importBatches.createdAt} / 1000, 'unixepoch')))` })
+      .from(importBatches)
+      .where(and(eq(importBatches.workspaceId, workspaceId), inArray(importBatches.accountId, ids), eq(importBatches.status, 'applied')))
+      .groupBy(importBatches.accountId),
+  ]);
+  const lastCut = new Map(cuts.map((row) => [row.accountId, row.last]));
+  const upTo = new Map(loads.map((row) => [row.accountId, row.upTo]));
+  return withCutoff.flatMap(({ account, cutoffDay }) => {
+    const due = statementReminder(cutoffDay, today, lastCut.get(account.id) ?? null, upTo.get(account.id) ?? null);
+    return due ? [{ itemKey: `cutoff:${account.id}:${due.cutoff}${due.offset === 'statement' ? `:${due.days}` : ''}`, description: account.name, amountMinor: 0, currency: '', dueDate: due.cutoff, offset: due.offset }] : [];
+  });
 }
 
 /** Todo lo que puede avisarse por push hoy: pagos (7, 2 y 0 días), el resumen de vencidos y los cortes por cargar. */
@@ -113,9 +132,10 @@ async function pushTargetsFor(db: Db, workspaceId: string, today: string): Promi
 function pushMessage(target: Target, locale: Parameters<typeof t>[0]) {
   const tag = `${target.itemKey}:${target.offset}`;
   if (target.offset === 'overdue') return { title: t(locale, 'push.overdue.title'), body: tn(locale, 'push.overdue.body', target.count ?? 0), url: '/app/agenda', tag };
-  if (target.offset === 'cutoff') {
+  if (target.offset === 'cutoff' || target.offset === 'statement') {
     const accountId = target.itemKey.split(':')[1];
-    return { title: t(locale, 'push.cutoff.title', { account: target.description }), body: t(locale, 'push.cutoff.body', { date: formatDate(target.dueDate, locale) }), url: `/app/importar?cuenta=${accountId}`, tag };
+    const key = target.offset === 'cutoff' ? 'push.cutoff' : 'push.statement';
+    return { title: t(locale, `${key}.title`, { account: target.description }), body: t(locale, `${key}.body`, { date: formatDate(target.dueDate, locale) }), url: `/app/importar?cuenta=${accountId}`, tag };
   }
   const titleKey = target.offset === '7d' ? 'push.reminder.title7d' : target.offset === '2d' ? 'push.reminder.title2d' : 'push.reminder.title0d';
   return {
