@@ -24,13 +24,13 @@ export async function runComparison(db: Db, workspaceId: string, account: Accoun
       .where(and(eq(movements.workspaceId, workspaceId), eq(movements.accountId, account.id), between(movements.date, addDays(start, -EDGE_DAYS), addDays(cutoff, EDGE_DAYS)))),
     listPlans(db, workspaceId).then((all) => all.filter((plan) => plan.accountId === account.id)),
     db
-      .select({ date: statementCutoffs.cutoffDate, dueDate: statementCutoffs.dueDate })
+      .select({ date: statementCutoffs.cutoffDate, dueDate: statementCutoffs.dueDate, officialPayMinor: statementCutoffs.officialPayMinor })
       .from(statementCutoffs)
       .where(and(eq(statementCutoffs.workspaceId, workspaceId), eq(statementCutoffs.accountId, account.id), between(statementCutoffs.cutoffDate, addDays(cutoff, -CUTOFF_WINDOW_DAYS), addDays(cutoff, CUTOFF_WINDOW_DAYS)))),
   ]);
   const currency = account.cards.find((card) => card.kind === 'credit')?.currency ?? defaultCurrency;
   const comparison = compareStatement(
-    { bankId: isBankId(account.bankId) ? account.bankId : OTHER_BANK, currency, period: input.period, totals: input.totals, movements: input.movements, plans: input.plans },
+    { bankId: isBankId(account.bankId) ? account.bankId : OTHER_BANK, currency, period: input.period, totals: input.totals, movements: input.movements, plans: input.plans, officialPayMinor: input.officialPayMinor },
     { movements: existing, plans, cutoff: cutoffs[0] ?? null },
   );
   // Los de las orillas solo servían para emparejar: "sobra en Don Bigo" es solo dentro del periodo.

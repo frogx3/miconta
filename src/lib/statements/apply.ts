@@ -38,6 +38,8 @@ export async function applyStatement(
     currency: string;
     fileName: string;
     period: { start: string; cutoff: string; dueDate: string | null };
+    /** "Pago para no generar intereses" del estado de cuenta; se guarda con el corte. */
+    officialPayMinor: number | null;
     movements: StatementMovement[];
     saveCutoff: boolean;
   },
@@ -94,16 +96,17 @@ export async function applyStatement(
 
   if (input.saveCutoff) {
     const { cutoff, dueDate, start } = input.period;
+    const pay = input.officialPayMinor !== null ? { officialPayMinor: input.officialPayMinor } : {};
     // Un corte por mes: si el mes ya tenía otro día capturado, se corrige ese en lugar de crear un segundo.
     statements.push(
       db
         .update(statementCutoffs)
-        .set({ cutoffDate: cutoff, startDate: start, ...(dueDate ? { dueDate } : {}) })
+        .set({ cutoffDate: cutoff, startDate: start, ...(dueDate ? { dueDate } : {}), ...pay })
         .where(and(eq(statementCutoffs.accountId, account.id), sql`substr(${statementCutoffs.cutoffDate}, 1, 7) = ${cutoff.slice(0, 7)}`, ne(statementCutoffs.cutoffDate, cutoff))),
       db
         .insert(statementCutoffs)
-        .values({ workspaceId, accountId: account.id, cutoffDate: cutoff, startDate: start, dueDate })
-        .onConflictDoUpdate({ target: [statementCutoffs.accountId, statementCutoffs.cutoffDate], set: { startDate: start, ...(dueDate ? { dueDate } : {}) } }),
+        .values({ workspaceId, accountId: account.id, cutoffDate: cutoff, startDate: start, dueDate, ...pay })
+        .onConflictDoUpdate({ target: [statementCutoffs.accountId, statementCutoffs.cutoffDate], set: { startDate: start, ...(dueDate ? { dueDate } : {}), ...pay } }),
     );
   }
 

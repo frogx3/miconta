@@ -20,5 +20,5 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!account) return json(404, { code: 'NOT_FOUND' });
   const result = await runComparison(db, access.workspace.id, account, parsed.value, access.workspace.defaultCurrency);
   // Posición de cada faltante en lo enviado: con ella la persona elige qué guardar.
-  return json(200, { ...result, missingIndexes: result.comparison.missing.map((m) => parsed.value.movements.indexOf(m)) });
+  return json(200, { ...result, missingIndexes: result.comparison.missing.map((m) => parsed.value.movements.indexOf(m)), deferredIndexes: result.comparison.deferred.map((m) => parsed.value.movements.indexOf(m)) });
 };
