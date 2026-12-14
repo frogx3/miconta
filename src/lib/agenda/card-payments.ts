@@ -60,6 +60,10 @@ export function cardDuesInMonth(input: { cardId: string; accountName: string; cu
 /** Un pago por fecha: si dos cortes vencen el mismo día (corte 31 y pago 30 en febrero), manda el más reciente. */
 const byDueDate = (dues: CardDue[]): CardDue[] => [...new Map(dues.map((due) => [due.dueDate, due])).values()];
 
+// shortcut: el nombre va en español porque se guarda al registrar el pago; traducirlo si hay usuarios en inglés.
+/** "19 oct": de qué corte es el pago, que se paga hasta el mes siguiente. */
+export const cutLabel = (iso: string): string => new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+
 export interface SuggestedCardPayment {
   /** `card:${cardId}:${dueDate}` */
   key: string;
@@ -92,7 +96,7 @@ export async function suggestedCardPayments(db: Db, workspaceId: string, month: 
         amountMinor = summarizeStatement(rows, threshold, due.previousOwedMinor).payMinor;
       }
       if (amountMinor <= 0) continue;
-      suggestions.push({ key: `card:${primary.id}:${due.dueDate}`, cardId: primary.id, description: account.name, amountMinor, currency: primary.currency, dueDate: due.dueDate, basis });
+      suggestions.push({ key: `card:${primary.id}:${due.dueDate}`, cardId: primary.id, description: `${account.name} · corte ${cutLabel(due.to)}`, amountMinor, currency: primary.currency, dueDate: due.dueDate, basis });
     }
   }
   return suggestions.sort((a, b) => a.dueDate.localeCompare(b.dueDate));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { doneRequest, monthResult, monthResults, nextDueDate, projectRecurring, type Entry, type SeriesItem } from '../src/lib/agenda/compute';
-import { cardDuesInMonth } from '../src/lib/agenda/card-payments';
+import { cardDuesInMonth, cutLabel } from '../src/lib/agenda/card-payments';
 import { validateBalance, validateItem } from '../src/lib/agenda/validation';
 import { dailyBalance } from '../src/lib/agenda/balance';
 import { realCuts, recordsByMonth, statementPeriod } from '../src/lib/spending/statement';
@@ -251,5 +251,11 @@ describe('doneRequest', () => {
   it('proyectadas y no pendientes no tienen acción', () => {
     expect(doneRequest(e('proj:abc:2026-11-27', 'payable', 1_00, '2026-11-27', { projected: true }), suggestions)).toBeNull();
     expect(doneRequest(e('abc', 'payable', 1_00, '2026-11-02', { status: 'done' }), suggestions)).toBeNull();
+  });
+});
+
+describe('nombre del pago de tarjeta', () => {
+  it('dice de qué corte es', () => {
+    expect(cutLabel('2026-10-19')).toBe('19 oct');
   });
 });
