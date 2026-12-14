@@ -202,8 +202,8 @@ const title = t(locale, 'agenda.title', { month: monthName(month) });
       </div>
       {
         canWrite && (
-          <details class="agenda-add">
-            <summary class="btn btn-ghost btn-small">{t(locale, 'agenda.add')}</summary>
+          <details class="agenda-add agenda-add-item">
+            <summary class="btn"><Icon name="plus" size={18} />{t(locale, 'agenda.add')}</summary>
             <form class="form-grid" novalidate data-method="POST" data-url="/api/agenda/items" data-extra="{}">
               <fieldset class="field">
                 <legend>{t(locale, 'agenda.field.kind')}</legend>
