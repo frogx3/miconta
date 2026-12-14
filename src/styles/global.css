@@ -3423,13 +3423,12 @@ form + .row-actions {
 .agenda-row.is-cancelled .agenda-amount { color: var(--muted); }
 .agenda-row.is-cancelled strong { text-decoration: line-through; }
 /* Estados de la agenda: atrasado (alerta), hoy (acento), hecho (salvia con ✓) y cancelado (tachado, gris). */
-/* Cada estado en su subcontenedor con tinte propio: pendiente (cielo), atrasado (alerta), hecho (salvia), cancelado (papel). */
+/* Cada estado en su subcontenedor con fondo y borde de su tinte: pendiente (cielo), atrasado (alerta), hecho (salvia), cancelado (papel). */
 .agenda-group {
   --group-tint: var(--sky);
   margin-top: 0.75rem;
   padding: 0.6rem 0.9rem 0.25rem;
-  border: 1px solid color-mix(in srgb, var(--group-tint) 45%, var(--line));
-  border-left: 4px solid var(--group-tint);
+  border: 1px solid color-mix(in srgb, var(--group-tint) 60%, var(--line));
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--group-tint) 10%, var(--surface));
 }
