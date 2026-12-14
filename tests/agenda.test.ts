@@ -20,6 +20,12 @@ describe('nextDueDate', () => {
   it('quincenal suma 15 días', () => {
     expect(nextDueDate('2026-02-20', 'biweekly', 20)).toBe('2026-03-07');
   });
+  it('semestral y anual saltan 6 y 12 meses con el día ancla', () => {
+    expect(nextDueDate('2026-08-31', 'semiannual', 31)).toBe('2027-02-28');
+    expect(nextDueDate('2027-02-28', 'semiannual', 31)).toBe('2027-08-31');
+    expect(nextDueDate('2028-02-29', 'annual', 29)).toBe('2029-02-28');
+    expect(nextDueDate('2026-12-14', 'annual', 14)).toBe('2027-12-14');
+  });
 });
 
 describe('projectRecurring', () => {

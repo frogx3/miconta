@@ -2,7 +2,7 @@ import { isValidISODate } from '../import/dates';
 import { currencyDigits, parseMoneyInput } from '../money-format';
 
 export const ITEM_KINDS = ['payable', 'receivable'] as const;
-export const RECURRENCES = ['none', 'monthly', 'biweekly'] as const;
+export const RECURRENCES = ['none', 'biweekly', 'monthly', 'semiannual', 'annual'] as const;
 export const CARD_PAYMENT_ACTIONS = ['adjust', 'done', 'cancel'] as const;
 
 export interface AgendaFieldError {
