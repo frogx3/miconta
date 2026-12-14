@@ -7,7 +7,7 @@ vi.mock('cloudflare:workers', () => ({ env }));
 import { readFileSync } from 'node:fs';
 import { newLinkCode, parseInbound, parseLinkMessage, signItemToken, verifyItemToken, verifyWebhookSignature, whatsappConfig, whatsappEnabled, type WhatsappConfig } from '../src/lib/agenda/whatsapp';
 import { sendReminder, sendText } from '../src/lib/agenda/kapso';
-import { localHour, reminderOffset, runReminders } from '../src/lib/agenda/reminders';
+import { localHour, reminderOffset, runReminders, statementReminder } from '../src/lib/agenda/reminders';
 import { todayISO } from '../src/lib/date-format';
 import type { Db } from '../src/lib/auth/hooks';
 
@@ -168,5 +168,23 @@ describe('webhook de Kapso', () => {
     expect(parseInbound(null)).toEqual([]);
     expect(parseInbound('x')).toEqual([]);
     expect(parseInbound({ entry: 'x' })).toEqual([]);
+  });
+});
+
+describe('aviso de estado de cuenta faltante', () => {
+  it('día 1 = corte cerrado; 3, 7 y 14 = falta; otros días nada', () => {
+    expect(statementReminder(10, '2026-12-11', null, null)).toEqual({ cutoff: '2026-12-10', days: 1, offset: 'cutoff' });
+    expect(statementReminder(10, '2026-12-13', null, null)).toEqual({ cutoff: '2026-12-10', days: 3, offset: 'statement' });
+    expect(statementReminder(10, '2026-12-24', '2026-11-08', null)?.offset).toBe('statement');
+    expect(statementReminder(10, '2026-12-12', null, null)).toBeNull();
+    expect(statementReminder(10, '2026-12-10', null, null)).toBeNull();
+  });
+  it('ya cargado: corte del mismo mes aunque cambie el día, o carga hasta el corte', () => {
+    expect(statementReminder(10, '2026-12-13', '2026-12-08', null)).toBeNull();
+    expect(statementReminder(10, '2026-12-13', '2026-11-10', '2026-12-10')).toBeNull();
+    expect(statementReminder(10, '2026-12-13', '2026-11-10', '2026-12-09')?.offset).toBe('statement');
+  });
+  it('cruza de mes y año', () => {
+    expect(statementReminder(28, '2027-01-11', '2026-11-28', null)).toEqual({ cutoff: '2026-12-28', days: 14, offset: 'statement' });
   });
 });
