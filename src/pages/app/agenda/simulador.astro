@@ -1,0 +1,184 @@
+---
+import AppLayout from '../../../layouts/AppLayout.astro';
+import Icon from '../../../components/Icon.astro';
+import { messagesFor, t } from '../../../i18n/messages';
+import { getDb } from '../../../lib/auth';
+import { formatDate, todayISO } from '../../../lib/date-format';
+import { formatMinor, toInputString } from '../../../lib/money-format';
+import { monthOf, shiftMonth } from '../../../lib/spending/analysis';
+import { loadAgendaMonth } from '../../../lib/agenda/month';
+import { simulationRows, simulationTotals } from '../../../lib/agenda/simulator';
+
+const { workspace, locale } = Astro.locals;
+if (!workspace) return Astro.redirect('/login');
+
+// Solo un ejercicio: parte de los pagos de este mes y nada se guarda (los cambios viven en la página).
+const db = getDb();
+const today = todayISO(Astro.locals.timeZone);
+const current = monthOf(today);
+const next = shiftMonth(current, 1);
+const { items, entries } = await loadAgendaMonth(db, workspace.id, current, today);
+const rows = simulationRows(entries, current, new Set(items.filter((item) => item.recurrence !== 'none').map((item) => item.id)));
+const totals = simulationTotals(rows.map((row) => ({ ...row, simulatedMinor: row.amountMinor })));
+
+const money = (minor: number, cur: string) => formatMinor(minor, cur, locale);
+const monthName = (m: string) => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
+const messages = messagesFor(locale, ['simulator.', 'validation.']);
+const title = t(locale, 'simulator.title', { month: monthName(next) });
+---
+
+<AppLayout title={title} active="agenda">
+  <div id="simulator" data-locale={locale} data-messages={JSON.stringify(messages)}>
+    <div class="page-head">
+      <h1>{title}</h1>
+      <a class="btn btn-ghost btn-small" href="/app/agenda">{t(locale, 'simulator.back')}</a>
+    </div>
+    <p class="hint">{t(locale, 'simulator.hint', { current: monthName(current), next: monthName(next) })}</p>
+
+    {
+      totals.map((total) => (
+        <section class="card sim-total" data-sim-total={total.currency} aria-live="polite">
+          <p class="sim-total-label">{t(locale, 'simulator.total', { month: monthName(next) })}</p>
+          <p class="sim-total-amount" data-sim-simulated>{money(total.simulatedMinor, total.currency)}</p>
+          <p class="muted">
+            <span>{t(locale, 'simulator.original', { amount: money(total.originalMinor, total.currency) })}</span>
+            <span class="sim-saving" data-sim-saving hidden></span>
+          </p>
+        </section>
+      ))
+    }
+
+    <section class="card">
+      <div class="page-head">
+        <h2>{t(locale, 'simulator.list', { month: monthName(current) })}</h2>
+        {rows.length > 0 && <button type="button" class="btn btn-ghost btn-small" id="sim-reset">{t(locale, 'simulator.reset')}</button>}
+      </div>
+      {rows.length === 0 && <p class="empty">{t(locale, 'simulator.empty')}</p>}
+      <ul class="sim-list">
+        {
+          rows.map((row) => (
+            <li class="sim-row" data-currency={row.currency} data-original={row.amountMinor}>
+              <label class="sim-include">
+                <input type="checkbox" checked data-sim-include aria-label={t(locale, 'simulator.include', { name: row.description })} />
+                <span class="sim-row-text">
+                  <strong>{row.description}</strong>
+                  <span class="sim-row-meta">
+                    <span>{formatDate(row.dueDate, locale)}</span>
+                    <span class="chip">{t(locale, `simulator.origin.${row.origin}`)}</span>
+                  </span>
+                </span>
+              </label>
+              <div class="field sim-amount-field">
+                <label>
+                  {t(locale, 'simulator.amount', { currency: row.currency })}
+                  <input type="text" inputmode="decimal" data-sim-amount value={toInputString(row.amountMinor, locale, row.currency)} data-default={toInputString(row.amountMinor, locale, row.currency)} />
+                </label>
+                <span class="field-error" data-sim-error></span>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
+</AppLayout>
+
+<script>
+  import '../../../scripts/agenda-simulator';
+</script>
+
+<style>
+  .sim-total-label {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .sim-total-amount {
+    margin: 0.2rem 0;
+    font-size: 2rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sim-total .muted {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0;
+  }
+
+  .sim-saving {
+    color: var(--good);
+    font-weight: 700;
+  }
+
+  .sim-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sim-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sim-row:last-child {
+    border-bottom: 0;
+  }
+
+  .sim-include {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    flex: 1 1 14rem;
+    min-width: 0;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .sim-include input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.15rem;
+  }
+
+  .sim-row-text {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sim-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+
+  .sim-amount-field {
+    flex: 0 1 11rem;
+    margin: 0;
+  }
+
+  .sim-row.is-off .sim-row-text {
+    color: var(--muted);
+  }
+
+  .sim-row.is-off strong {
+    text-decoration: line-through;
+  }
+
+  .sim-row.is-changed input[data-sim-amount] {
+    border-color: var(--accent);
+  }
+</style>
