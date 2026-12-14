@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (rows.some((row) => !missing.has(row))) return json(409, { code: 'NOT_MISSING' });
 
   const fileName = typeof access.body!.fileName === 'string' && access.body!.fileName.trim() ? access.body!.fileName.trim().slice(0, 160) : 'Estado de cuenta.pdf';
-  const saved = await applyStatement(db, { workspaceId: workspace.id, userId, account, currency, fileName: `PDF · ${fileName}`, period: input.period, movements: rows, saveCutoff: choice?.cutoff === true });
+  const saved = await applyStatement(db, { workspaceId: workspace.id, userId, account, currency, fileName: `PDF · ${fileName}`, period: input.period, officialPayMinor: input.officialPayMinor, movements: rows, saveCutoff: choice?.cutoff === true });
   // Saldo pendiente real de cada plan que se reconoció, como al cargar el CSV de planes del banco.
   const planBalances =
     choice?.planBalances === true

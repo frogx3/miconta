@@ -161,6 +161,19 @@ export function tableToMarkdown(table: DetectedTable): string {
   return [header, header.map(() => '---'), ...table.rows].map((row) => `| ${row.map(escape).join(' | ')} |`).join('\n');
 }
 
+/** Monto escrito junto a una etiqueta ("Pago para no generar intereses 2 $5,333.45"), sin la llamada de nota; null si no está. */
+export function labeledAmount(items: readonly PdfText[], label: RegExp): string | null {
+  for (const line of toLines(items)) {
+    const text = lineText(line);
+    const at = text.search(label);
+    if (at < 0) continue;
+    // Con centavos, para no confundir la llamada de nota ("intereses 2") con el monto.
+    const amount = /\$?\s?\d{1,3}(,\d{3})*\.\d{2}\b/.exec(text.slice(at))?.[0];
+    if (amount) return amount.replace(/[$\s]/g, '');
+  }
+  return null;
+}
+
 /** Fecha escrita junto a una etiqueta ("Fecha de corte: 04-NOV-2026"), tal cual aparece; null si no está como texto. */
 export function labeledDate(items: readonly PdfText[], label: RegExp): string | null {
   for (const line of toLines(items)) {

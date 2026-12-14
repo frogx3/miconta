@@ -20,7 +20,7 @@ import {
   type PlanField,
   type TableKind,
 } from '../lib/statements/mapping';
-import { detectTables, labeledDate, type DetectedTable, type PdfText } from '../lib/statements/tables';
+import { detectTables, labeledAmount, labeledDate, type DetectedTable, type PdfText } from '../lib/statements/tables';
 import type { BankPlanRow } from '../lib/plans/bank-balances';
 import { statementTiles, type StatementTile } from '../lib/import/mosaic';
 import { bindDrop, doneHtml, mosaicHtml, setImportStep } from './import-ui';
@@ -70,6 +70,8 @@ function start(root: HTMLElement) {
     unreadablePlans: 0,
     period: { start: '', cutoff: '', dueDate: '' },
     totals: { charges: '', credits: '' },
+    /** "Pago para no generar intereses": se precarga del texto del PDF y la persona lo confirma. */
+    officialPay: '',
   };
   const account = () => config.accounts.find((a) => a.id === root.querySelector<HTMLElement & { value: string }>('#statement-account')!.value) ?? config.accounts[0]!;
   const money = (minor: number) => formatMinor(minor, account().currency, config.locale);
@@ -243,6 +245,7 @@ function start(root: HTMLElement) {
     };
     const cutoff = labeled(/corte|statement date|closing date/i);
     state.period = { start: dates[0] ?? '', cutoff: cutoff || (dates[dates.length - 1] ?? ''), dueDate: labeled(/l[ií]mite de pago|due date/i) };
+    state.officialPay = labeledAmount(state.items, /no generar intereses|avoid (paying )?interest/i) ?? '';
     renderReview();
     $('#statement-review').scrollIntoView({ block: 'start' });
   });
@@ -263,7 +266,9 @@ function start(root: HTMLElement) {
           <div class="field narrow"><label>${esc(msg('statement.period.start'))}<input type="date" data-period="start" value="${state.period.start}" /></label></div>
           <div class="field narrow"><label>${esc(msg('statement.period.cutoff'))}<input type="date" data-period="cutoff" value="${state.period.cutoff}" /></label></div>
           <div class="field narrow"><label>${esc(msg('statement.period.dueDate'))}<input type="date" data-period="dueDate" value="${state.period.dueDate}" /></label></div>
+          <div class="field narrow"><label>${esc(msg('statement.officialPay'))}<input data-official inputmode="decimal" value="${esc(state.officialPay)}" /></label></div>
         </div>
+        <p class="hint">${esc(msg('statement.officialPay.hint'))}</p>
       </section>
       ${
         incomplete.length
@@ -304,6 +309,7 @@ function start(root: HTMLElement) {
   $('#statement-review').addEventListener('input', (event) => {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     if (target.dataset.period) state.period[target.dataset.period as keyof typeof state.period] = target.value;
+    else if (target.dataset.official !== undefined) state.officialPay = target.value;
     else if (target.dataset.total) state.totals[target.dataset.total as 'charges' | 'credits'] = target.value;
     else if (target.dataset.fill) {
       const row = state.drafts[Number(target.closest<HTMLElement>('[data-row]')!.dataset.row)]!;
@@ -328,13 +334,15 @@ function start(root: HTMLElement) {
     if (!state.period.start || !state.period.cutoff || state.period.start > state.period.cutoff) return showError(msg('statement.error.period'));
     const typed = { chargesMinor: toMinor(state.totals.charges), creditsMinor: toMinor(state.totals.credits) };
     const totals = typed.chargesMinor !== null && typed.creditsMinor !== null ? typed : null;
+    const officialPayMinor = state.officialPay.trim() ? toMinor(state.officialPay) : null;
+    if (state.officialPay.trim() && officialPayMinor === null) return showError(msg('statement.error.officialPay'));
     button.disabled = true;
     try {
-      sent = { accountId: account().id, period: { ...state.period, dueDate: state.period.dueDate || null }, totals, movements: rows.map((d) => d.draft.value), plans: state.plans };
+      sent = { accountId: account().id, period: { ...state.period, dueDate: state.period.dueDate || null }, totals, movements: rows.map((d) => d.draft.value), plans: state.plans, officialPayMinor };
       const response = await fetch('/api/statements/compare', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent) });
       if (!response.ok) return showError(msg('common.error'));
-      const { comparison, currency, missingIndexes } = (await response.json()) as { comparison: StatementComparison; currency: string; missingIndexes: number[] };
-      renderResult(comparison, currency, missingIndexes);
+      const { comparison, currency, missingIndexes, deferredIndexes } = (await response.json()) as { comparison: StatementComparison; currency: string; missingIndexes: number[]; deferredIndexes: number[] };
+      renderResult(comparison, currency, missingIndexes, new Set(deferredIndexes), officialPayMinor !== null);
     } catch {
       showError(msg('common.error'));
     } finally {
@@ -345,7 +353,7 @@ function start(root: HTMLElement) {
   /** Lo último que se comparó: el guardado manda exactamente lo mismo y el servidor vuelve a comparar. */
   let sent: Record<string, unknown> | null = null;
 
-  function renderResult(c: StatementComparison, currency: string, missingIndexes: number[]) {
+  function renderResult(c: StatementComparison, currency: string, missingIndexes: number[], deferred: Set<number>, hasOfficialPay: boolean) {
     const box = $('#statement-result');
     box.hidden = false;
     const fmt = (minor: number) => formatMinor(minor, currency, config.locale);
@@ -364,7 +372,8 @@ function start(root: HTMLElement) {
         : '';
     const cells = (...values: string[]) => values.map((v) => `<td>${v}</td>`).join('');
     const movementHead = [msg('statement.field.date'), msg('statement.field.description'), msg('statement.fill.kind'), msg('statement.field.amount')];
-    const movementCells = (m: { date: string; description: string; chargeMinor: number; creditMinor: number }) => cells(esc(m.date), `<strong>${esc(m.description)}</strong>`, kind(m), `<span class="num">${esc(amount(m))}</span>`);
+    const movementCells = (m: { date: string; description: string; chargeMinor: number; creditMinor: number }, deferredRow = false) =>
+      cells(esc(m.date), `<strong>${esc(m.description)}</strong>${deferredRow ? ` <span class="badge badge-muted">${esc(msg('statement.deferred.badge'))}</span>` : ''}`, kind(m), `<span class="num">${esc(amount(m))}</span>`);
     const differences = c.missing.length + c.changed.length + c.extra.length + c.plans.differs.length + c.plans.missing.length;
     const legend: [StatementTile, string][] = (['matched', 'missing', 'changed', 'planDiffers', 'planMissing', 'extra'] as const).map((k) => [k, msg(`statement.mosaic.${k}`)]);
     setImportStep(3);
@@ -380,8 +389,9 @@ function start(root: HTMLElement) {
         <h2>${esc(msg('statement.result.title'))}</h2>
         ${c.totalsOk === false ? `<p class="alert">${esc(msg('statement.result.totalsOff'))}</p>` : c.totalsOk ? `<p class="alert ok">${esc(msg('statement.result.totalsOk'))}</p>` : ''}
         ${c.cutoffDiffers ? `<p class="alert">${esc(msg('statement.result.cutoffDiffers'))}</p>` : ''}
+        ${c.deferred.length ? `<p class="alert">${esc(msg(hasOfficialPay ? 'statement.deferred.note' : 'statement.deferred.needPay', { names: [...new Set(c.deferred.map((m) => m.description))].join(', ') }))}</p>` : ''}
         <p>${esc(msg('statement.result.summary', { matched: c.matched.length, plans: c.plans.matched.length, differences }))}</p>
-        ${list(msg('statement.result.missing'), c.missing.map((m, i) => cells(`<label class="check"><input type="checkbox" data-pick="${missingIndexes[i]}" checked /><span class="sr-only">${esc(msg('statement.save.pick'))}</span></label>`) + movementCells(m)), [msg('statement.result.add'), ...movementHead], `${msg('statement.result.missingHint')} ${tally(c.missing)}`)}
+        ${list(msg('statement.result.missing'), c.missing.map((m, i) => cells(`<label class="check"><input type="checkbox" data-pick="${missingIndexes[i]}" checked /><span class="sr-only">${esc(msg('statement.save.pick'))}</span></label>`) + movementCells(m, deferred.has(missingIndexes[i]!))), [msg('statement.result.add'), ...movementHead], `${msg('statement.result.missingHint')} ${tally(c.missing)}`)}
         ${list(msg('statement.result.changed'), c.changed.map((p) => cells(esc(p.statement.date), `<strong>${esc(p.statement.description)}</strong>`, kind(p.statement), `<span class="num">${esc(amount(p.statement))}</span>`, `<span class="num">${esc(amount(p.existing))}</span>`)), [msg('statement.field.date'), msg('statement.field.description'), msg('statement.fill.kind'), msg('statement.result.bank'), msg('statement.result.app')])}
         ${list(msg('statement.result.extra'), c.extra.map((m) => movementCells(m) + cells(esc(m.last4 ? `···· ${m.last4}` : '—'))), [...movementHead, msg('statement.result.card')], `${msg('statement.result.extraHint')} ${tally(c.extra)}`)}
         ${list(msg('statement.result.plansDiffer'), c.plans.differs.map((d) => {

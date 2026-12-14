@@ -29,6 +29,8 @@ export interface ExtractedStatement {
   movements: StatementMovement[];
   /** Planes a meses con su número de pago y saldo pendiente, en el mismo formato que el CSV de planes del banco. */
   plans: BankPlanRow[];
+  /** "Pago para no generar intereses" impreso, confirmado por la persona; null si no lo dio. */
+  officialPayMinor: number | null;
 }
 
 /** Movimiento de Don Bigo dentro del periodo del estado de cuenta (lo carga quien llama). */
@@ -67,8 +69,13 @@ export interface StatementComparison {
   /** En Don Bigo y no en el estado de cuenta. */
   extra: ExistingMovement[];
   plans: { matched: BalanceMatch[]; differs: PlanDifference[]; missing: BankPlanRow[] };
-  /** Corte o fecha límite distintos a los capturados; null si no hay corte capturado. */
+  /** Corte, fecha límite o pago para no generar intereses distintos a los capturados; null si no hay corte capturado. */
   cutoffDiffers: boolean | null;
+  /**
+   * Cargos que también están en la tabla de meses (mismo monto original, fecha y descripción): bancos como Plata listan
+   * la compra completa en los cargos regulares aunque solo cobren la mensualidad.
+   */
+  deferred: StatementMovement[];
 }
 
 /** El CSV trae la fecha de operación y el estado de cuenta a veces la recorre: días de holgura. */
@@ -110,7 +117,7 @@ function pairUp(statement: readonly StatementMovement[], existing: readonly Exis
 
 export function compareStatement(
   statement: ExtractedStatement,
-  current: { movements: readonly ExistingMovement[]; plans: readonly MatchablePlan[]; cutoff: { date: string; dueDate: string | null } | null },
+  current: { movements: readonly ExistingMovement[]; plans: readonly MatchablePlan[]; cutoff: { date: string; dueDate: string | null; officialPayMinor: number | null } | null },
 ): StatementComparison {
   const sum = (key: 'chargeMinor' | 'creditMinor') => statement.movements.reduce((total, movement) => total + movement[key], 0);
   const totalsOk = statement.totals ? sum('chargeMinor') === statement.totals.chargesMinor && sum('creditMinor') === statement.totals.creditsMinor : null;
@@ -161,7 +168,22 @@ export function compareStatement(
     extra: loose.restE,
     plans: { matched, differs, missing },
     cutoffDiffers: current.cutoff
-      ? current.cutoff.date !== statement.period.cutoff || (statement.period.dueDate !== null && current.cutoff.dueDate !== statement.period.dueDate)
+      ? current.cutoff.date !== statement.period.cutoff ||
+        (statement.period.dueDate !== null && current.cutoff.dueDate !== statement.period.dueDate) ||
+        (statement.officialPayMinor !== null && current.cutoff.officialPayMinor !== statement.officialPayMinor)
       : null,
+    deferred: deferredPurchases(statement.movements, statement.plans),
   };
+}
+
+/** Cargos de la tabla regular que son la compra original de una fila de la tabla de meses. */
+export function deferredPurchases(movements: readonly StatementMovement[], plans: readonly BankPlanRow[]): StatementMovement[] {
+  const used = new Set<BankPlanRow>();
+  return movements.filter((m) => {
+    const plan = plans.find(
+      (row) => !used.has(row) && m.chargeMinor > 0 && row.originalMinor === m.chargeMinor && Math.abs(daysBetween(row.date, m.date)) <= DATE_TOLERANCE_DAYS && similarity(row.description, m.description) >= 0.5,
+    );
+    if (plan) used.add(plan);
+    return plan !== undefined;
+  });
 }

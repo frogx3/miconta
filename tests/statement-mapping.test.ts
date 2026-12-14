@@ -55,6 +55,8 @@ describe('validación de lo que manda el navegador', () => {
     expect(validateStatementInput({ ...ok, movements: [{ ...ok.movements[0], last4: '12a4' }] })).toEqual({ ok: false, field: 'movements' });
     expect(validateStatementInput({ ...ok, movements: [], plans: [{ date: '2026-10-05', originalMinor: 1, pendingMinor: 1, interestMinor: 0, paymentMinor: 1, current: 5, total: 3 }] })).toEqual({ ok: false, field: 'plans' });
     expect(validateStatementInput({ ...ok, movements: [] })).toEqual({ ok: false, field: 'rows' });
+    expect(validateStatementInput({ ...ok, officialPayMinor: -5 })).toEqual({ ok: false, field: 'officialPay' });
+    expect(validateStatementInput({ ...ok, officialPayMinor: 533_345 }).ok && (validateStatementInput({ ...ok, officialPayMinor: 533_345 }) as { value: { officialPayMinor: number } }).value.officialPayMinor).toBe(533_345);
   });
 });
 

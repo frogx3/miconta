@@ -12,6 +12,8 @@ export interface StatementInput {
   totals: { chargesMinor: number; creditsMinor: number } | null;
   movements: StatementMovement[];
   plans: BankPlanRow[];
+  /** "Pago para no generar intereses" que la persona confirmó; null si lo dejó vacío. */
+  officialPayMinor: number | null;
 }
 
 const MAX_ROWS = 2_000;
@@ -37,6 +39,9 @@ export function validateStatementInput(raw: unknown): { ok: true; value: Stateme
     if (!t || !isMinor(t.chargesMinor) || !isMinor(t.creditsMinor)) return { ok: false, field: 'totals' };
     totals = { chargesMinor: t.chargesMinor, creditsMinor: t.creditsMinor };
   }
+
+  const officialPayMinor = body.officialPayMinor === null || body.officialPayMinor === undefined ? null : body.officialPayMinor;
+  if (officialPayMinor !== null && !isMinor(officialPayMinor)) return { ok: false, field: 'officialPay' };
 
   const list = (value: unknown) => (Array.isArray(value) ? value : null);
   const rawMovements = list(body.movements ?? []);
@@ -64,5 +69,5 @@ export function validateStatementInput(raw: unknown): { ok: true; value: Stateme
     });
   }
 
-  return { ok: true, value: { accountId: body.accountId, period: { start: period.start, cutoff: period.cutoff, dueDate }, totals, movements, plans } };
+  return { ok: true, value: { accountId: body.accountId, period: { start: period.start, cutoff: period.cutoff, dueDate }, totals, movements, plans, officialPayMinor: officialPayMinor as number | null } };
 }

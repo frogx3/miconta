@@ -11,7 +11,7 @@ const have = (id: string, date: string, description: string, chargeMinor: number
   id, date, description, chargeMinor, creditMinor, last4,
 });
 const statement = (movements: StatementMovement[], extra: Partial<ExtractedStatement> = {}): ExtractedStatement => ({
-  bankId: 'banorte', currency: 'MXN', period: { start: '2026-10-03', cutoff: '2026-11-04', dueDate: '2026-11-24' }, totals: null, movements, plans: [], ...extra,
+  bankId: 'banorte', currency: 'MXN', period: { start: '2026-10-03', cutoff: '2026-11-04', dueDate: '2026-11-24' }, totals: null, movements, plans: [], officialPayMinor: null, ...extra,
 });
 const none = { movements: [], plans: [], cutoff: null };
 
@@ -83,9 +83,21 @@ describe('comparador de estados de cuenta', () => {
   });
 
   it('avisa si el corte o la fecha límite no coinciden con los capturados', () => {
-    expect(compareStatement(statement([]), { ...none, cutoff: { date: '2026-11-04', dueDate: '2026-11-24' } }).cutoffDiffers).toBe(false);
-    expect(compareStatement(statement([]), { ...none, cutoff: { date: '2026-11-04', dueDate: '2026-11-22' } }).cutoffDiffers).toBe(true);
+    expect(compareStatement(statement([]), { ...none, cutoff: { date: '2026-11-04', dueDate: '2026-11-24', officialPayMinor: null } }).cutoffDiffers).toBe(false);
+    expect(compareStatement(statement([]), { ...none, cutoff: { date: '2026-11-04', dueDate: '2026-11-22', officialPayMinor: null } }).cutoffDiffers).toBe(true);
     expect(compareStatement(statement([]), none).cutoffDiffers).toBeNull();
+  });
+
+  it('un pago para no generar intereses nuevo o distinto cuenta como diferencia del corte', () => {
+    const cutoff = { date: '2026-11-04', dueDate: '2026-11-24', officialPayMinor: null };
+    expect(compareStatement(statement([], { officialPayMinor: 533_345 }), { ...none, cutoff }).cutoffDiffers).toBe(true);
+    expect(compareStatement(statement([], { officialPayMinor: 533_345 }), { ...none, cutoff: { ...cutoff, officialPayMinor: 533_345 } }).cutoffDiffers).toBe(false);
+  });
+
+  it('marca la compra que también está en la tabla de meses (Plata la lista completa en los cargos regulares)', () => {
+    const msi = { date: '2026-11-14', description: 'SAMS VENTA EN LINEA', originalMinor: 654_515, pendingMinor: 654_515, interestMinor: 0, paymentMinor: 54_543, current: 0, total: 12 };
+    const result = compareStatement(statement([mov('2026-11-13', 'SAMS VENTA EN LINEA', 654_515), mov('2026-11-11', 'SAMS MERIDA', 95_956), mov('2026-11-13', 'SAMS VENTA EN LINEA', 1_000)], { plans: [msi] }), none);
+    expect(result.deferred.map((m) => m.chargeMinor)).toEqual([654_515]);
   });
 });
 

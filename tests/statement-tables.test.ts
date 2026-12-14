@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectTables, tableToMarkdown, type PdfText } from '../src/lib/statements/tables';
+import { detectTables, labeledAmount, tableToMarkdown, type PdfText } from '../src/lib/statements/tables';
 
 // Texto con posición como lo entrega pdf.js: ancho aproximado de 5 pt por carácter.
 const t = (page: number, x: number, y: number, str: string): PdfText => ({ page, x, y, width: str.length * 5, str });
@@ -52,5 +52,14 @@ describe('detección de tablas en PDF', () => {
   it('da una vista en Markdown con encabezados genéricos si no hay encabezado', () => {
     const [table] = detectTables(row(1, 100, '08-oct-2026', 'A|B', '$1.00'));
     expect(tableToMarkdown(table!)).toBe('| Columna 1 | Columna 2 | Columna 3 |\n| --- | --- | --- |\n| 08-oct-2026 | A\\|B | $1.00 |');
+  });
+});
+
+describe('monto junto a una etiqueta', () => {
+  const at = (y: number, ...cells: [number, string][]) => cells.map(([x, str]) => ({ page: 1, x, y, width: str.length * 5, str }));
+  it('salta la llamada de nota y toma el monto con centavos', () => {
+    const items = [...at(100, [300, 'Pago para no generar intereses'], [450, '2'], [600, '$5,333.45']), ...at(120, [300, 'Pago mínimo 4'], [600, '$550.00'])];
+    expect(labeledAmount(items, /no generar intereses/i)).toBe('5,333.45');
+    expect(labeledAmount(items, /avoid interest/i)).toBeNull();
   });
 });
